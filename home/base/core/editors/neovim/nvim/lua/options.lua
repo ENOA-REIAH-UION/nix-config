@@ -10,8 +10,8 @@ vim.opt.linebreak = true
 vim.opt.showbreak = "↳"
 vim.opt.whichwrap = "h,l,<,>"
 
-vim.opt.scrolloff = 8
-vim.opt.sidescrolloff = 8
+vim.opt.scrolloff = 999999
+vim.opt.sidescrolloff = 999999
 vim.opt.virtualedit = "block"
 
 -- Searching
