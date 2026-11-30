@@ -31,6 +31,7 @@
     just
     less
     openssh
+    gnugrep
     ripgrep
     unzip
     wget
