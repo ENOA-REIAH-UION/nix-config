@@ -447,5 +447,9 @@
       url = "github:ryan4yin/pyclipsync";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    neomacs = {
+      url = "github:eval-exec/neomacs";
+    };
   };
 }
