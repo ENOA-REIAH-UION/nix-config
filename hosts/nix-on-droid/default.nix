@@ -26,6 +26,11 @@
 
   imports = [ ./droid ];
 
+  rootDroid = {
+    enableChroot = true;
+    useRootInChroot = false;
+  };
+
   environment.packages = with pkgs; [
     curl
     just
