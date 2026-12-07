@@ -147,10 +147,14 @@ let
         #
         # 此外，务必规范使用 exec：它会改变进程的信号状态（包括 trap
         # 捕获的信号），不当滥用可能会导致修复未按预期生效，陷入之前的递归空转 BUG 。
+        #
+        # 不使用 --keep-groups：原进程依赖 Android 原生身份与存储授权，
+        # 其附加组不保证包含 Chroot 所需的 media_rw（1023）和 everybody（9997）。
+        # 需显式指定附加组，否则连 cd /storage/emulated/0 都将 Permission denied.
         exec "$SET_PRIV" \
           --reuid "$uid" \
           --regid "$gid" \
-          --keep-groups \
+          --groups 1023,3003,3004,2000,9997 \
           --bounding-set -all \
           -- /system/bin/sh -i -c '
             trap - HUP
