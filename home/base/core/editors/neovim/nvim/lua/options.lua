@@ -105,9 +105,9 @@ vim.api.nvim_create_autocmd("BufRead", {
 				local ft = vim.bo[opts.buf].filetype
 				local last_known_line = vim.api.nvim_buf_get_mark(opts.buf, '"')[1]
 				if
-					not (ft:match("commit") and ft:match("rebase"))
-					and last_known_line > 1
-					and last_known_line <= vim.api.nvim_buf_line_count(opts.buf)
+						not (ft:match("commit") and ft:match("rebase"))
+						and last_known_line > 1
+						and last_known_line <= vim.api.nvim_buf_line_count(opts.buf)
 				then
 					vim.api.nvim_feedkeys('g`"', "nx", false)
 				end
@@ -121,5 +121,16 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 		vim.api.nvim_set_hl(0, "MatchParen", {
 			bg = vim.api.nvim_get_hl(0, { name = "Cursor" }).bg,
 		})
+	end,
+})
+
+-- 为 Markdown、文本等文件类型自动开启换行
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = { "markdown", "text" },
+	callback = function()
+		-- 使用 setlocal 只影响当前窗口/缓冲区
+		vim.opt_local.wrap = true
+		vim.opt_local.linebreak = true
+		vim.opt_local.breakindent = true
 	end,
 })
