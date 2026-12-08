@@ -122,10 +122,6 @@
       "rev": "91313e598ca62e110bc71535c49069b66b9883c9",
       "src": "https://github.com/RRethy/vim-illuminate"
     },
-    "wordcount.nvim": {
-      "rev": "4e31b56b910b6ae1d1ca41afb28a4869a4e1a45e",
-      "src": "ssh://git@github.com/ENOA-REIAH-UION/wordcount.nvim"
-    },
     "yazi.nvim": {
       "rev": "187834da499d3a7a54407f9edc507bcaf32c18e6",
       "src": "https://github.com/mikavilpas/yazi.nvim"

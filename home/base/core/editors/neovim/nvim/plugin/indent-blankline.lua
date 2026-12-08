@@ -21,3 +21,4 @@ require("snacks").setup({
 		enabled = false,
 	},
 })
+
