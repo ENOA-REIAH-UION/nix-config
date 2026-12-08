@@ -631,8 +631,8 @@ local function load_gitsigns()
 			local gs = package.loaded.gitsigns
 			local opts = { buffer = bufnr }
 
-			vim.keymap.set({ "n", "v" }, "<leader>gs", gs.stage_hunk, opts)
-			vim.keymap.set("n", "<leader>gS", gs.stage_buffer, opts)
+			vim.keymap.set({ "n", "v" }, "<leader>gw", gs.stage_hunk, opts)
+			vim.keymap.set("n", "<leader>gW", gs.stage_buffer, opts)
 			vim.keymap.set("n", "<leader>gl", gs.undo_stage_hunk, opts)
 			vim.keymap.set({ "n", "v" }, "<leader>gr", gs.reset_hunk, opts)
 			vim.keymap.set("n", "<leader>gR", gs.reset_buffer, opts)
