@@ -11,22 +11,23 @@ vim.pack.add({
 	},
 })
 
+require("obsidian").setup({
+	workspaces = {
+		{
+			name = "personal",
+			path = "~/vaults/personal",
+		},
+		{
+			name = "work",
+			path = "~/vaults/work",
+		},
+	},
+})
+
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = "markdown",
 	callback = function()
-		vim.opt_local.conceallevel = 2 -- https://github.com/epwalsh/obsidian.nvim/issues/286
-		require("obsidian").setup({
-			workspaces = {
-				{
-					name = "personal",
-					path = "~/vaults/personal",
-				},
-				{
-					name = "work",
-					path = "~/vaults/work",
-				},
-			},
-		})
+		vim.opt_local.conceallevel = 2
 	end,
 })
 
