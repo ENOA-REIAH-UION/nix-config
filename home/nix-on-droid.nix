@@ -10,6 +10,7 @@
     ./base/core/editors/default.nix
     ./base/tui/editors/default.nix
     ./base/core/yazi.nix
+    ./nix-on-droid/gui/niri/default.nix
   ];
 
   home.stateVersion = "25.11";

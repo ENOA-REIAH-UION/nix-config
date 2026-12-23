@@ -98,6 +98,35 @@ let
     SET_PRIV=${setpriv}
 
     # ==========================================================
+    # XDG runtime directory (inside Chroot)
+    # ==========================================================
+
+    setup_runtime_dir() {
+      _uid="$1"
+      _gid="$2"
+      _runtime_dir="/tmp/xdg-runtime-$_uid"
+
+      # Do not follow a pre-existing symlink or accept a non-directory.
+      if [ -L "$_runtime_dir" ]; then
+        echo "ERROR: XDG_RUNTIME_DIR must not be a symlink: $_runtime_dir" >&2
+        return 1
+      fi
+
+      if [ -e "$_runtime_dir" ] && [ ! -d "$_runtime_dir" ]; then
+        echo "ERROR: XDG_RUNTIME_DIR exists but is not a directory: $_runtime_dir" >&2
+        return 1
+      fi
+
+      /system/bin/mkdir -p "$_runtime_dir"
+      /system/bin/chown "$_uid:$_gid" "$_runtime_dir"
+      /system/bin/chmod 0700 "$_runtime_dir"
+
+      # Keep the per-UID directory across concurrent Chroot sessions.
+      # Do not remove it on shell exit: another session may still use its sockets.
+      export XDG_RUNTIME_DIR="$_runtime_dir"
+    }
+
+    # ==========================================================
     # Internal entry points (after chroot)
     # ==========================================================
 
@@ -112,6 +141,8 @@ let
         export HOME=/root
         export SHELL=/usr/bin/nu
 
+        setup_runtime_dir 0 0
+
         cd "$HOME"
 
         # Replace login-chroot directly with login-inner.
@@ -125,6 +156,8 @@ let
         _ids=$(/system/bin/stat -c '%u:%g' "$APP_DATA")
         uid=''${_ids%%:*}
         gid=''${_ids##*:}
+
+        setup_runtime_dir "$uid" "$gid"
 
         export HOME=${userHome}
         export USER=${userName}
