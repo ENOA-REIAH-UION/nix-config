@@ -26,8 +26,10 @@ let
   # causing it to persist after the terminal session or application exits.
   emacsclient = pkgs.writeShellScriptBin "emacsclient" ''
     printf -v cmd '%q ' ${package}/bin/emacsclient "$@"
-    exec ${pkgs.util-linux}/bin/script -qefc "$cmd" /dev/null
+    SHELL=${pkgs.runtimeShell} exec \
+      ${pkgs.util-linux}/bin/script -qefc "$cmd" /dev/null
   '';
+
 in
 {
   options.programs.emacsclient.ptyWorkaround.enable =
