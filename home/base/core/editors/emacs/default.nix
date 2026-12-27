@@ -29,6 +29,12 @@ in
 
   xdg.configFile."emacs".source = config.lib.file.mkOutOfStoreSymlink configDir;
 
+  # NOTE: `services.emacs` relies on systemd (`systemctl`) to manage the daemon.
+  # It is unavailable in Android PRoot and chroot environments without systemd.
+  #
+  # NOTE: In root chroot environments, prefer `emacs --fg-daemon` over
+  # `emacs --daemon`. Processes started through `su` may outlive the terminal
+  # session, leaving the detached Emacs daemon running after the app exits.
   services.emacs = {
     enable = true;
     package = package;
