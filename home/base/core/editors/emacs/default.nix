@@ -17,8 +17,8 @@ let
   # terminal handling in container environments.
   # Use util-linux `script` to allocate a PTY for emacsclient.
   emacsclient = pkgs.writeShellScriptBin "emacsclient" ''
-    exec ${pkgs.util-linux}/bin/script -qef /dev/null -- \
-      ${package}/bin/emacsclient "$@"
+    printf -v cmd '%q ' ${package}/bin/emacsclient "$@"
+    exec ${pkgs.util-linux}/bin/script -qefc "$cmd" /dev/null
   '';
 in
 {
