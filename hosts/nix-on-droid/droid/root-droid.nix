@@ -41,6 +41,8 @@ let
   # ============================================================
 
   appData = "/data/data/com.termux.nix";
+  appPackage = "com.termux.nix";
+
   filesUsr = "${appData}/files/usr";
   chrootPath = "${appData}/files/chroot";
 
@@ -92,10 +94,121 @@ let
     set -eu
 
     APP_DATA=${appData}
+    APP_PACKAGE=${appPackage}
     FILES_USR=${filesUsr}
     CHROOT_PATH=${chrootPath}
 
     SET_PRIV=${setpriv}
+
+    # ==========================================================
+    # Android application cgroup v2
+    # ==========================================================
+
+    # 将启动进程迁移到 Nix-on-Droid 应用对应的 cgroup，
+    # 确保后续 Chroot 及其子进程都能继承应用的 cgroup 归属。
+    #
+    # 例如，emacs --daemon 会主动脱离 Shell 和终端会话，
+    # 这是 Emacs 预期设计：守护进程不应该跟着启动它的 Shell 一起退出。
+    # 所以 Emacs 会主动变成孤儿进程，由 PID 1 收养，而不是继续以 Shell 作为 PPID。
+    #
+    # 这本身没什么问题。即使关闭当前终端会话，Emacs daemon 也会继续在后台运行，
+    # 其他会话仍然可以正常连接。
+    #
+    # 而且，在正常的 Termux 环境中，即使 daemon 还在后台运行，
+    # 结束终端应用后，Android 也会自动清理这个应用所属的进程，也不会在后台继续残留。
+    # 参考：https://github.com/termux/termux-packages/issues/4206
+    #
+    # 但在 su / Chroot 环境中，情况就不太一样了。
+    # 这些脱离了应用 cgroup 的孤儿进程，可能在终端甚至整个应用退出后，
+    # 依然长期残留在后台，根本不会跟着应用一起被清理。
+    #
+    # 之前 Nushell 在后台疯狂空转、直接吃满 CPU 的 Bug 就是类似的情况。
+    # 可以往下翻找搜索了解一下，最后的解决方法是利用信号机制，
+    # 让进程在成为孤儿进程之前就主动结束自己，避免 su 下孤儿进程残留后台。
+    #
+    # 可问题是，emacs --daemon 本来就预期成为孤儿进程，
+    # 而不是跟着 Shell 的生命周期。
+    #
+    # 所以干脆换个思路：直接把启动进程迁移到应用对应的 cgroup，
+    # 这样即使后续进程主动脱离 Shell、变成孤儿进程，
+    # 也依然属于 Nix-on-Droid 应用，继续受到 Android 应用生命周期的管理。
+    #
+    # 不过有一说一，Emacs 还好，至少它在后台是真不吃 CPU。
+    # 之前那个 Nushell 的后台残留是真的逆天，直接无限空转，
+    # 把我的所有 CPU 核心都吃满了😡😡😡
+
+    move_to_app_cgroup() {
+      _uid=$(/system/bin/stat -c '%u' "$APP_DATA") || {
+        printf '%s\n' "ERROR: Cannot determine application UID." >&2
+        return 1
+      }
+
+      _app_pid=
+      _app_cgroup=
+
+      # Locate the Android application process.
+      _app_pids=$(
+        /system/bin/pgrep -f '^com[.]termux[.]nix$' 2>/dev/null
+      ) || _app_pids=
+
+      for _pid in $_app_pids; do
+        [ -r "/proc/$_pid/cgroup" ] || continue
+
+        _candidate_cgroup=
+
+        while IFS=: read -r _hierarchy _controllers _path; do
+          if [ "$_hierarchy" = 0 ]; then
+            _candidate_cgroup=$_path
+            break
+          fi
+        done < "/proc/$_pid/cgroup" || continue
+
+        # Require the exact application UID and PID cgroup.
+        if [ "$_candidate_cgroup" = "/apps/uid_$_uid/pid_$_pid" ]; then
+          _app_pid=$_pid
+          _app_cgroup=$_candidate_cgroup
+          break
+        fi
+      done
+
+      if [ -z "$_app_pid" ]; then
+        printf '%s\n' "ERROR: Cannot find the Android application cgroup." >&2
+        return 1
+      fi
+
+      _target="/sys/fs/cgroup$_app_cgroup"
+
+      if [ ! -d "$_target" ] || [ ! -f "$_target/cgroup.procs" ]; then
+        printf 'ERROR: Application cgroup does not exist: %s\n' "$_target" >&2
+        return 1
+      fi
+
+      # Move the launcher process into the application cgroup.
+      if ! printf '%s\n' "$$" > "$_target/cgroup.procs"; then
+        printf 'ERROR: Failed to migrate PID %s into %s\n' "$$" "$_target" >&2
+        return 1
+      fi
+
+      # Verify migration using shell built-ins.
+      _actual_cgroup=
+
+      while IFS=: read -r _hierarchy _controllers _path; do
+        if [ "$_hierarchy" = 0 ]; then
+          _actual_cgroup=$_path
+          break
+        fi
+      done < "/proc/$$/cgroup" || {
+        printf '%s\n' "ERROR: Cannot verify launcher cgroup." >&2
+        return 1
+      }
+
+      if [ "$_actual_cgroup" != "$_app_cgroup" ]; then
+        printf '%s\n' "ERROR: cgroup migration verification failed." >&2
+        printf 'Expected: %s\n' "$_app_cgroup" >&2
+        printf 'Actual:   %s\n' "$_actual_cgroup" >&2
+        return 1
+      fi
+    }
 
     # ==========================================================
     # XDG runtime directory (inside Chroot)
@@ -106,14 +219,14 @@ let
       _gid="$2"
       _runtime_dir="/tmp/xdg-runtime-$_uid"
 
-      # Do not follow a pre-existing symlink or accept a non-directory.
+      # Reject symlinks and non-directory objects.
       if [ -L "$_runtime_dir" ]; then
-        echo "ERROR: XDG_RUNTIME_DIR must not be a symlink: $_runtime_dir" >&2
+        printf 'ERROR: XDG_RUNTIME_DIR must not be a symlink: %s\n' "$_runtime_dir" >&2
         return 1
       fi
 
       if [ -e "$_runtime_dir" ] && [ ! -d "$_runtime_dir" ]; then
-        echo "ERROR: XDG_RUNTIME_DIR exists but is not a directory: $_runtime_dir" >&2
+        printf 'ERROR: XDG_RUNTIME_DIR is not a directory: %s\n' "$_runtime_dir" >&2
         return 1
       fi
 
@@ -121,8 +234,8 @@ let
       /system/bin/chown "$_uid:$_gid" "$_runtime_dir"
       /system/bin/chmod 0700 "$_runtime_dir"
 
-      # Keep the per-UID directory across concurrent Chroot sessions.
-      # Do not remove it on shell exit: another session may still use its sockets.
+      # Shared by concurrent sessions of the same UID.
+      # Never remove it on shell exit.
       export XDG_RUNTIME_DIR="$_runtime_dir"
     }
 
@@ -145,14 +258,13 @@ let
 
         cd "$HOME"
 
-        # Replace login-chroot directly with login-inner.
         exec /usr/lib/login-inner "$@"
         ;;
 
       --enter-user)
         shift
 
-        # Read UID and GID in one stat call.
+        # Obtain UID and GID in a single stat invocation.
         _ids=$(/system/bin/stat -c '%u:%g' "$APP_DATA")
         uid=''${_ids%%:*}
         gid=''${_ids##*:}
@@ -210,15 +322,23 @@ let
     export TMPDIR="$FILES_USR/tmp"
     export PATH="$PATH:/system/bin"
 
-    mkdir -p "$FILES_USR/root" "$CHROOT_PATH"
+    # Migrate before chroot so descendants inherit the application cgroup.
+    move_to_app_cgroup
+
+    # Prepare essential directories.
+    /system/bin/mkdir -p "$FILES_USR/root" "$CHROOT_PATH"
 
     # ==========================================================
-    # Boot-style helpers
+    # Mount helpers
     # ==========================================================
 
-    ok()   { printf '[\033[32m OK \033[0m] %s\n' "$*"; }
-    fail() { printf '[\033[31mFAIL\033[0m] %s\n' "$*"; }
-    info() { printf '       %s\n' "$*"; }
+    ok() {
+      printf '[\033[32m OK \033[0m] %s\n' "$*"
+    }
+
+    fail() {
+      printf '[\033[31mFAIL\033[0m] %s\n' "$*"
+    }
 
     mount_and_report() {
       _label="$1"
@@ -229,6 +349,10 @@ let
       else
         fail "$_label"
       fi
+
+      # Preserve original behavior: report ordinary mount failures
+      # without aborting the remaining initialization.
+      return 0
     }
 
     # ==========================================================
@@ -236,17 +360,19 @@ let
     # ==========================================================
 
     if ! /system/bin/pgrep proot-static >/dev/null 2>&1; then
-      if test -e "$FILES_USR/bin/.proot-static.new"; then
+      if [ -e "$FILES_USR/bin/.proot-static.new" ]; then
         /system/bin/mv \
           "$FILES_USR/bin/.proot-static.new" \
           "$FILES_USR/bin/proot-static"
+
         ok "proot-static updated"
       fi
 
-      if test -e "$FILES_USR/usr/lib/.login-inner.new"; then
+      if [ -e "$FILES_USR/usr/lib/.login-inner.new" ]; then
         /system/bin/mv \
           "$FILES_USR/usr/lib/.login-inner.new" \
           "$FILES_USR/usr/lib/login-inner"
+
         ok "login-inner updated"
       fi
     fi
@@ -258,65 +384,63 @@ let
     mount_and_report "root mount propagation -> rslave" --make-rslave /
 
     # ==========================================================
+    # Android root directory filtering
+    # ==========================================================
+
+    # These directories are provided by Nix-on-Droid.
+    # /dev remains mounted; only /dev/shm is replaced.
+    is_nod_root_dir() {
+      case "$1" in
+        /nix/|/bin/|/etc/|/tmp/|/usr/)
+          return 0
+          ;;
+        *)
+          return 1
+          ;;
+      esac
+    }
+
+    # ==========================================================
     # Prepare mount targets
     # ==========================================================
 
-    NOD_DIRS="nix bin etc tmp usr dev/shm"
+    _targets="$CHROOT_PATH/root"
 
-    _targets=""
-
+    # One directory scan without nested exclusion loops.
     for DIR in /*/; do
-      SKIP=0
+      is_nod_root_dir "$DIR" && continue
+      _targets="$_targets $CHROOT_PATH/''${DIR#/}"
+    done
 
-      for DIR2 in $NOD_DIRS; do
-        if test "$DIR" = "/$DIR2/"; then
-          SKIP=1
-          break
-        fi
-      done
-
-      test "$SKIP" = "1" && continue
+    for DIR in nix bin etc tmp usr dev/shm; do
       _targets="$_targets $CHROOT_PATH/$DIR"
     done
 
-    for DIR in $NOD_DIRS; do
-      _targets="$_targets $CHROOT_PATH/$DIR"
-    done
-
-    _targets="$_targets $CHROOT_PATH/root"
-
-    # shellcheck disable=SC2086
-    mkdir -p $_targets
+    /system/bin/mkdir -p $_targets
 
     # ==========================================================
     # Bind Android root directories
     # ==========================================================
 
     for DIR in /*/; do
-      SKIP=0
+      is_nod_root_dir "$DIR" && continue
 
-      for DIR2 in $NOD_DIRS; do
-        if test "$DIR" = "/$DIR2/"; then
-          SKIP=1
-          break
-        fi
-      done
+      TARGET="$CHROOT_PATH/''${DIR#/}"
 
-      test "$SKIP" = "1" && continue
-
-      TARGET="$CHROOT_PATH/$DIR"
-      mount_and_report "$DIR -> $TARGET" --rbind "$DIR" "$TARGET"
+      mount_and_report "$DIR -> $TARGET" \
+        --rbind "$DIR" "$TARGET"
     done
 
     # ==========================================================
     # Bind Nix-on-Droid directories
     # ==========================================================
 
-    for DIR in $NOD_DIRS; do
+    for DIR in nix bin etc tmp usr dev/shm; do
       SOURCE="$FILES_USR/$DIR"
       TARGET="$CHROOT_PATH/$DIR"
 
-      mount_and_report "$SOURCE -> $TARGET" --rbind "$SOURCE" "$TARGET"
+      mount_and_report "$SOURCE -> $TARGET" \
+        --rbind "$SOURCE" "$TARGET"
     done
 
     # ==========================================================
@@ -326,48 +450,46 @@ let
     SOURCE="$FILES_USR/root"
     TARGET="$CHROOT_PATH/root"
 
-    if /system/bin/mount --rbind "$SOURCE" "$TARGET" 2>/dev/null; then
-      ok "$SOURCE -> $TARGET"
-    else
+    if ! /system/bin/mount --rbind "$SOURCE" "$TARGET" 2>/dev/null; then
       fail "$SOURCE -> $TARGET"
       exit 1
     fi
+
+    ok "$SOURCE -> $TARGET"
 
     # ==========================================================
     # Select Chroot user
     # ==========================================================
 
-    if test "${if config.rootDroid.useRootInChroot then "true" else "false"}" = "true"; then
-      ENTRY_MODE="root"
-    else
-      ENTRY_MODE="user"
-    fi
+    ENTRY_MODE=${if config.rootDroid.useRootInChroot then "root" else "user"}
 
     # ==========================================================
-    # Clear screen
+    # Final screen cleanup
     # ==========================================================
 
+    # Clear startup output only after all initialization is complete.
     printf '\033[3J\033[2J\033[H' 2>/dev/null || true
 
     # ==========================================================
     # Enter Chroot
     # ==========================================================
 
-    if test "$ENTRY_MODE" = "root"; then
+    # Export directly instead of spawning an additional /usr/bin/env process.
+    if [ "$ENTRY_MODE" = root ]; then
+      export HOME=/root
+      export USER=root
+      export LOGNAME=root
+      export SHELL=/usr/bin/nu
+
       exec /system/bin/chroot "$CHROOT_PATH" \
-        /usr/bin/env \
-        HOME=/root \
-        USER=root \
-        LOGNAME=root \
-        SHELL=/usr/bin/nu \
         /bin/login-chroot --enter-root "$@"
     else
+      export HOME=${userHome}
+      export USER=${userName}
+      export LOGNAME=${userName}
+      export SHELL=/usr/bin/nu
+
       exec /system/bin/chroot "$CHROOT_PATH" \
-        /usr/bin/env \
-        HOME=${userHome} \
-        USER=${userName} \
-        LOGNAME=${userName} \
-        SHELL=/usr/bin/nu \
         /bin/login-chroot --enter-user "$@"
     fi
   '';
