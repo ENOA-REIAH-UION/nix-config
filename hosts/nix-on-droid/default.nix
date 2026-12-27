@@ -48,6 +48,7 @@
     autoPatchelfHook
 
     bun
+    moor
   ];
 
   environment.etcBackupExtension = ".bak";

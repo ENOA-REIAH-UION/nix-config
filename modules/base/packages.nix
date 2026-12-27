@@ -18,6 +18,7 @@
     just # a command runner like gnumake, but simpler
     git # used by nix flakes
     git-lfs # used by huggingface models
+    moor
 
     # system monitoring
     procs # a moreden ps

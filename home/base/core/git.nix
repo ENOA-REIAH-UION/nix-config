@@ -44,12 +44,13 @@
       user.email = myvars.useremail;
       user.name = myvars.userfullname;
 
-      core.editor = "nvim -f";
-      core.pager = "nvim -R";
+      # core.editor = "nvim -f";
+      # core.pager = "nvim -R";
+      # color.pager = false;
 
-      pager.log = true;
-      # pager.diff = true;
-      color.pager = false;
+      core.editor = "emacsclient -t -a ''";
+      core.pager = "moor -wrap";
+      color.pager = true;
 
       init.defaultBranch = "main";
       trim.bases = "develop,master,main"; # for git-trim
