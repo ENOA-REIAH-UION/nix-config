@@ -16,6 +16,14 @@ let
   # See https://github.com/canonical/lxd/issues/1724 for background on
   # terminal handling in container environments.
   # Use util-linux `script` to allocate a PTY for emacsclient.
+  #
+  # In Chroot environments, ensure the Emacs daemon belongs to the
+  # Nix-on-Droid application's cgroup v2 before starting the session.
+  # If cgroup v2 membership has not been configured, start the daemon
+  # explicitly with `emacs --fg-daemon` before invoking emacsclient.
+  # Otherwise, allowing emacsclient to start the daemon automatically
+  # may leave a background process outside the application's lifecycle,
+  # causing it to persist after the terminal session or application exits.
   emacsclient = pkgs.writeShellScriptBin "emacsclient" ''
     printf -v cmd '%q ' ${package}/bin/emacsclient "$@"
     exec ${pkgs.util-linux}/bin/script -qefc "$cmd" /dev/null
@@ -37,10 +45,6 @@ in
 
     # NOTE: `services.emacs` relies on systemd (`systemctl`) to manage the daemon.
     # It is unavailable in Android PRoot and chroot environments without systemd.
-    #
-    # NOTE: In root chroot environments, prefer `emacs --fg-daemon` over
-    # `emacs --daemon`. Processes started through `su` may outlive the terminal
-    # session, leaving the detached Emacs daemon running after the app exits.
     services.emacs = {
       enable = true;
       package = package;
