@@ -13,7 +13,7 @@
     ./nix-on-droid/gui/niri/default.nix
   ];
 
-  _module.args.emacsclientPtyWorkaround = true;
+  programs.emacsclient.ptyWorkaround.enable = true;
 
   home.stateVersion = "25.11";
 

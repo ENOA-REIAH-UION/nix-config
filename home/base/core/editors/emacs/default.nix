@@ -1,12 +1,14 @@
 {
   pkgs,
   config,
+  lib,
   neomacs,
-  emacsclientPtyWorkaround ? false,
   ...
 }:
 
 let
+  cfg = config.programs.emacsclient.ptyWorkaround.enable;
+
   package = neomacs.packages.${pkgs.stdenv.hostPlatform.system}.default;
   configDir = "${config.home.homeDirectory}/nix-config/home/base/core/editors/neomacs/emacs";
 
@@ -20,23 +22,28 @@ let
   '';
 in
 {
-  home.packages = [
-    package
-  ]
-  ++ pkgs.lib.optionals emacsclientPtyWorkaround [
-    (pkgs.lib.hiPrio emacsclient)
-  ];
+  options.programs.emacsclient.ptyWorkaround.enable =
+    lib.mkEnableOption "PTY workaround for emacsclient";
 
-  xdg.configFile."emacs".source = config.lib.file.mkOutOfStoreSymlink configDir;
+  config = {
+    home.packages = [
+      package
+    ]
+    ++ lib.optionals cfg [
+      (lib.hiPrio emacsclient)
+    ];
 
-  # NOTE: `services.emacs` relies on systemd (`systemctl`) to manage the daemon.
-  # It is unavailable in Android PRoot and chroot environments without systemd.
-  #
-  # NOTE: In root chroot environments, prefer `emacs --fg-daemon` over
-  # `emacs --daemon`. Processes started through `su` may outlive the terminal
-  # session, leaving the detached Emacs daemon running after the app exits.
-  services.emacs = {
-    enable = true;
-    package = package;
+    xdg.configFile."emacs".source = config.lib.file.mkOutOfStoreSymlink configDir;
+
+    # NOTE: `services.emacs` relies on systemd (`systemctl`) to manage the daemon.
+    # It is unavailable in Android PRoot and chroot environments without systemd.
+    #
+    # NOTE: In root chroot environments, prefer `emacs --fg-daemon` over
+    # `emacs --daemon`. Processes started through `su` may outlive the terminal
+    # session, leaving the detached Emacs daemon running after the app exits.
+    services.emacs = {
+      enable = true;
+      package = package;
+    };
   };
 }
