@@ -9,7 +9,13 @@
 let
   cfg = config.programs.emacsclient.ptyWorkaround.enable;
 
-  package = neomacs.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  package =
+    (pkgs.emacsPackagesFor neomacs.packages.${pkgs.stdenv.hostPlatform.system}.default)
+    .emacsWithPackages
+      (epkgs: [
+        epkgs.vterm
+      ]);
+
   configDir = "${config.home.homeDirectory}/nix-config/home/base/core/editors/neomacs/emacs";
 
   # Android chroot environments may lack a usable controlling TTY.
