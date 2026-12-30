@@ -3,8 +3,8 @@
   # Default editor: Helix (`hx`). Privileged edits (`sudoedit`, …) prefer `nvim --clean`
   # via `SUDO_EDITOR`; invoke `nvim --clean` manually for other sensitive workflows.
   environment.variables = {
-    EDITOR = "hx";
-    VISUAL = "hx";
+    EDITOR = "nvim";
+    VISUAL = "nvim";
     SUDO_EDITOR = "nvim --clean";
   };
 
