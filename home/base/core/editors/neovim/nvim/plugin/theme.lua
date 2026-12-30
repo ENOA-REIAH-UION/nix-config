@@ -104,6 +104,81 @@ local themes = {
 							bg = theme.ui.bg_m3,
 							fg = theme.ui.fg_dim,
 						},
+
+						-- =====================================================
+						-- Blink.cmp
+						-- =====================================================
+						-- Completion menu
+						BlinkCmpMenu = {
+							bg = theme.ui.bg_m1,
+						},
+						BlinkCmpMenuBorder = {
+							fg = theme.ui.bg_m1,
+							bg = theme.ui.bg_m1,
+						},
+						BlinkCmpMenuSelection = {
+							fg = theme.ui.fg,
+							bg = theme.ui.bg_p1,
+							bold = true,
+						},
+						-- Completion items
+						BlinkCmpLabelDetail = {
+							fg = theme.ui.fg_dim,
+						},
+						BlinkCmpLabelDescription = {
+							fg = theme.ui.fg_dim,
+							italic = true,
+						},
+						BlinkCmpLabelDeprecated = {
+							fg = theme.ui.fg_dim,
+							strikethrough = true,
+						},
+						BlinkCmpKind = {
+							fg = theme.ui.special,
+						},
+						BlinkCmpSource = {
+							fg = theme.ui.fg_dim,
+							italic = true,
+						},
+						-- Scrollbar
+						BlinkCmpScrollBarThumb = {
+							fg = theme.ui.fg_dim,
+							bg = theme.ui.bg_m1,
+						},
+						BlinkCmpScrollBarGutter = {
+							bg = theme.ui.bg_m1,
+						},
+						-- Documentation
+						BlinkCmpDoc = {
+							fg = theme.ui.fg,
+							bg = theme.ui.bg_dim,
+						},
+						BlinkCmpDocBorder = {
+							fg = theme.ui.bg_dim,
+							bg = theme.ui.bg_dim,
+						},
+						BlinkCmpDocSeparator = {
+							fg = theme.ui.bg_m1,
+							bg = theme.ui.bg_dim,
+						},
+						BlinkCmpDocCursorLine = {
+							bg = theme.ui.bg_p1,
+						},
+						-- Signature help
+						BlinkCmpSignatureHelp = {
+							fg = theme.ui.fg,
+							bg = theme.ui.bg_dim,
+						},
+						BlinkCmpSignatureHelpBorder = {
+							fg = theme.ui.bg_dim,
+							bg = theme.ui.bg_dim,
+						},
+						BlinkCmpSignatureHelpActiveParameter = {
+							fg = theme.syn.fun,
+							bold = true,
+							underline = true,
+						},
+
 					}
 				end,
 			})
