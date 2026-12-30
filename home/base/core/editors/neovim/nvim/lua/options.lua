@@ -42,6 +42,7 @@ vim.opt.laststatus = 3
 
 vim.opt.ruler = false
 vim.opt.signcolumn = "yes"
+vim.opt.numberwidth = 1
 vim.opt.shortmess = "fimnxsTAIcF"
 
 -- Cache/Log file
@@ -126,7 +127,7 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 
 -- 为 Markdown、文本等文件类型自动开启换行
 vim.api.nvim_create_autocmd("FileType", {
-	pattern = { "markdown", "text" },
+	pattern = { "markdown", "text", "org", "git" },
 	callback = function()
 		-- 使用 setlocal 只影响当前窗口/缓冲区
 		vim.opt_local.wrap = true
